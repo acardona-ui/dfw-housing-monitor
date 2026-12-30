@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="DFW Monitor" />
+  <meta name="theme-color" content="#080c14" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <title>DFW Housing Monitor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Full-Bleed Map Canvas -->
+    <div id="map"></div>
+
+    <!-- Floating Frosted Top Command Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 10.5L12 3l9 7.5"></path>
+            <path d="M5 9.5V20h14V9.5"></path>
+            <path d="M9 20v-6h6v6"></path>
+          </svg>
+        </div>
+        <span class="brand-title">DFW Monitor</span>
+        <span class="brand-chip" id="subtitle">508 ZIPs</span>
+      </div>
+
+      <div class="search-wrap">
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="7"></circle>
+          <path d="M21 21l-4.35-4.35"></path>
+        </svg>
+        <input id="zip-search" type="text" placeholder="Search ZIP, city, ISD, county..." autocomplete="off" />
+        <kbd class="search-kbd">/</kbd>
+        <div id="search-results" class="search-dropdown hidden"></div>
+      </div>
+
+      <!-- Compact Single-Line Live Market Ticker -->
+      <div class="ticker-strip" id="kpi-strip">
+        <div class="ticker-chip" title="DFW 100-mile median Zillow ZHVI & peak-to-current change">
+          <span class="tc-lbl">Med</span>
+          <span class="tc-val" id="kpi-zhvi">—</span>
+          <span class="tc-delta" id="kpi-peak">—</span>
+        </div>
+        <div class="ticker-chip" title="Total active listings & change vs same-month 2019">
+          <span class="tc-lbl">Inv</span>
+          <span class="tc-val" id="kpi-inv">—</span>
+          <span class="tc-delta" id="kpi-inv19">—</span>
+        </div>
+        <div class="ticker-chip" title="Median Buy-vs-Rent monthly spread (Live PITI minus Rent)">
+          <span class="tc-lbl">Buy–Rent</span>
+          <span class="tc-val" id="kpi-bvr">—</span>
+        </div>
+        <div class="ticker-chip" title="Active Stress-Test 30Y mortgage rate & median PITI/Income">
+          <span class="tc-val" id="kpi-rate">—</span>
+          <span class="tc-delta" id="kpi-pti">—</span>
+        </div>
+      </div>
+
+      <!-- Icon-First Action Bar -->
+      <div class="topbar-actions">
+        <button id="btn-compare" class="tool-btn" title="Side-by-Side ZIP Comparison & Watchlist">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          <span>Compare</span>
+          <span class="pill-count" id="watchlist-count">0</span>
+        </button>
+        <button id="btn-analyzer" class="tool-btn" title="Listing & Fair-Offer Deal Analyzer">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="11" x2="10" y2="11"/><line x1="14" y1="11" x2="16" y2="11"/><line x1="8" y1="15" x2="10" y2="15"/><line x1="14" y1="15" x2="16" y2="15"/></svg>
+          <span>Deal</span>
+        </button>
+        <button id="btn-corridors" class="tool-btn" title="DFW Corridors & Lake Markets Rollup">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+          <span>Corridors</span>
+        </button>
+        <button id="btn-refresh-now" class="icon-btn" title="Refresh all public data now (auto-updates Fridays 6:00 AM)">
+          <span class="status-dot" id="refresh-dot"></span>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+        </button>
+        <button id="btn-methodology" class="icon-btn" title="Data Sources & Formulas">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Floating Left Glass Rail -->
+    <aside id="left-rail" class="floating-rail left-rail">
+      <!-- Mode Segmented Control + Rail Collapse -->
+      <div class="rail-top">
+        <div class="seg-control seg-3" id="mode-switch">
+          <button data-mode="zip" class="active">ZIPs</button>
+          <button data-mode="isd">ISDs</button>
+          <button data-mode="county">Counties</button>
+        </div>
+        <button id="btn-collapse-rail" class="micro-icon-btn" title="Collapse sidebar for fullscreen map">‹</button>
+      </div>
+
+      <!-- Metric Selector + Hover/Click Info -->
+      <div class="rail-block">
+        <div class="metric-row">
+          <select id="metric-select" class="metric-select" aria-label="Map Metric"></select>
+          <button id="btn-metric-info" class="micro-icon-btn" title="Metric details">i</button>
+        </div>
+        <div id="metric-info-pop" class="metric-info-pop hidden">
+          <span class="source-pill" id="active-metric-source">—</span>
+          <p id="metric-desc"></p>
+        </div>
+      </div>
+
+      <!-- Compact Toggle Bar (Stress-Test, Filters, Highways, Rings, ISDs) -->
+      <div class="rail-block compact-toggles" id="toggle-bar">
+        <button id="btn-toggle-stress" class="pill-toggle" title="Payment Stress-Test: Rate, Down %, Insurance & TX Homestead">
+          <span>⚡</span><span id="stress-summary-pill">7.21%</span>
+        </button>
+        <button id="btn-toggle-filters" class="pill-toggle" title="Multi-Filters & Corridor Screener">
+          <span>⚙</span><span>Filters</span><span id="filter-active-badge" class="mini-badge hidden">0</span>
+        </button>
+        <button id="btn-toggle-roads" class="pill-toggle active" title="Toggle DFW highway & major road overlay">⛕ Hwy</button>
+        <button id="btn-toggle-rings" class="pill-toggle active" title="Toggle 25 / 50 / 100 mi rings">◎ Rings</button>
+        <button id="btn-toggle-isds" class="pill-toggle" title="Toggle School District outlines">⊞ ISDs</button>
+      </div>
+
+      <!-- Expandable Stress-Test Drawer (collapsed by default) -->
+      <div id="stress-panel" class="sub-drawer hidden">
+        <div class="sd-head">
+          <span>Payment Stress-Test</span>
+          <button id="btn-reset-stress" class="mini-link-btn" type="button">Reset Live</button>
+        </div>
+        <div class="sd-row">
+          <div class="sd-lbl"><span>30Y Rate</span><strong id="stress-rate-lbl">7.21%</strong></div>
+          <input id="stress-rate" type="range" min="4.00" max="9.00" step="0.01" value="7.21" />
+        </div>
+        <div class="sd-row">
+          <div class="sd-lbl"><span>Down Payment</span><strong id="stress-down-lbl">20%</strong></div>
+          <div class="seg-control seg-5" id="stress-down-pills">
+            <button data-down="5">5%</button>
+            <button data-down="10">10%</button>
+            <button data-down="20" class="active">20%</button>
+            <button data-down="25">25%</button>
+            <button data-down="30">30%</button>
+          </div>
+        </div>
+        <div class="sd-row">
+          <div class="sd-lbl"><span>Insurance (Annual)</span><strong id="stress-ins-lbl">1.0%</strong></div>
+          <input id="stress-ins" type="range" min="0.4" max="1.8" step="0.1" value="1.0" />
+        </div>
+        <div class="sd-row">
+          <div class="sd-lbl"><span>TX Property Tax Mode</span></div>
+          <div class="seg-control seg-2" id="homestead-pills">
+            <button data-hs="1" class="active">Primary ($140k HS)</button>
+            <button data-hs="0">Investor (No HS)</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Expandable Filters Drawer (collapsed by default) -->
+      <div id="filters-panel" class="sub-drawer hidden">
+        <div class="sd-head">
+          <span>Multi-Filter Screener</span>
+          <button id="btn-reset-filters" class="mini-link-btn" type="button">Reset</button>
+        </div>
+        <div class="sd-row">
+          <select id="corridor-filter" class="mini-select" aria-label="DFW Corridor"><option value="ALL">All Corridors</option></select>
+        </div>
+        <div class="sd-row">
+          <div class="sd-lbl"><span>Max Radius</span><strong id="radius-label">100 mi</strong></div>
+          <input id="radius-slider" type="range" min="15" max="100" step="5" value="100" />
+        </div>
+        <div class="sd-grid-2">
+          <div>
+            <div class="sd-mini-lbl">State</div>
+            <div class="seg-control seg-3" id="state-pills">
+              <button data-st="ALL" class="active">All</button>
+              <button data-st="TX">TX</button>
+              <button data-st="OK">OK</button>
+            </div>
+          </div>
+          <div>
+            <div class="sd-mini-lbl">Min Listings</div>
+            <div class="seg-control seg-4" id="inv-pills">
+              <button data-inv="0">0</button>
+              <button data-inv="10" class="active">10+</button>
+              <button data-inv="25">25+</button>
+              <button data-inv="50">50+</button>
+            </div>
+          </div>
+        </div>
+        <div class="sd-grid-2">
+          <select id="flt-min-zhvi" class="mini-select" aria-label="Min Value">
+            <option value="0">Min Value: Any</option>
+            <option value="250000">≥ $250k</option>
+            <option value="400000">≥ $400k</option>
+            <option value="500000">≥ $500k</option>
+            <option value="700000">≥ $700k</option>
+          </select>
+          <select id="flt-max-zhvi" class="mini-select" aria-label="Max Value">
+            <option value="0">Max Value: Any</option>
+            <option value="300000">≤ $300k</option>
+            <option value="450000">≤ $450k</option>
+            <option value="600000">≤ $600k</option>
+            <option value="800000">≤ $800k</option>
+            <option value="1000000">≤ $1.0M</option>
+          </select>
+        </div>
+        <div class="sd-grid-2">
+          <select id="flt-max-peak" class="mini-select" aria-label="Peak Drawdown">
+            <option value="">Peak: Any</option>
+            <option value="-5">≤ -5% off peak</option>
+            <option value="-10">≤ -10% off peak</option>
+            <option value="-15">≤ -15% off peak</option>
+          </select>
+          <select id="flt-min-inv19" class="mini-select" aria-label="Inventory vs 2019">
+            <option value="">vs '19: Any</option>
+            <option value="25">≥ +25% vs '19</option>
+            <option value="50">≥ +50% vs '19</option>
+            <option value="100">≥ +100% vs '19</option>
+          </select>
+        </div>
+        <div class="sd-grid-2">
+          <select id="flt-min-cuts" class="mini-select" aria-label="Price Cuts">
+            <option value="0">Cuts: Any</option>
+            <option value="15">≥ 15% cuts</option>
+            <option value="20">≥ 20% cuts</option>
+            <option value="25">≥ 25% cuts</option>
+          </select>
+          <select id="flt-min-yield" class="mini-select" aria-label="Min Yield">
+            <option value="0">Yield: Any</option>
+            <option value="5">≥ 5.0% yield</option>
+            <option value="6.5">≥ 6.5% yield</option>
+            <option value="8">≥ 8.0% yield</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- 1-Click Quick Preset Strip (Always accessible, super clean) -->
+      <div class="rail-block presets-block" id="presets-block">
+        <div class="preset-chips" id="preset-chips">
+          <button data-preset="all" class="active">All</button>
+          <button data-preset="buyer_leverage" title="Peak ≤ -10%, Inv ≥ +25% vs '19, Cuts ≥ 15%">Leverage</button>
+          <button data-preset="builder_glut" title="County Permits/1k ≥ 10, Peak ≤ -10%">Builder Glut</button>
+          <button data-preset="high_yield" title="Gross Rent Yield ≥ 6.5%">High Yield</button>
+          <button data-preset="affluent_dip" title="ZHVI ≥ $500k, Peak ≤ -5%">Luxury Dips</button>
+          <button data-preset="lakes" title="Lake Texoma, Cedar Creek, Tawakoni, Granbury, Whitney">Lakes</button>
+        </div>
+      </div>
+
+      <!-- Rankings Leaderboard (Gets maximum height!) -->
+      <div class="screener-section">
+        <div class="screener-head">
+          <div class="screener-head-left">
+            <span class="screener-title" id="screener-title">ZIPs</span>
+            <span class="screener-count" id="screener-count">0</span>
+          </div>
+          <div class="screener-actions">
+            <button id="btn-export-csv" class="mini-link-btn" title="Export filtered list to CSV">CSV ↓</button>
+            <div class="seg-control seg-2 sort-seg">
+              <button id="sort-desc" class="active" title="Highest first">High</button>
+              <button id="sort-asc" title="Lowest first">Low</button>
+            </div>
+          </div>
+        </div>
+        <div id="screener-list" class="screener-list"></div>
+      </div>
+    </aside>
+
+    <!-- Floating Re-Open Left Rail Button (visible when rail collapsed) -->
+    <button id="btn-expand-rail" class="floating-expand-btn hidden" title="Show menu &amp; rankings">☰</button>
+
+    <!-- Floating Map Controls (Top-Right of Map Canvas) -->
+    <div id="map-ctrl-stack" class="map-ctrl-stack">
+      <button id="btn-zoom-in" class="map-ctrl-btn" title="Zoom in">+</button>
+      <button id="btn-zoom-out" class="map-ctrl-btn" title="Zoom out">−</button>
+      <button id="btn-reset-view" class="map-ctrl-btn" title="Reset view to 100-mi DFW">⌖</button>
+    </div>
+
+    <!-- Floating Bottom-Center Legend & Time-Machine Dock -->
+    <div id="bottom-dock" class="bottom-dock">
+      <div class="legend-pill" id="map-legend">
+        <span class="legend-title" id="legend-title">—</span>
+        <div class="legend-bar-wrap">
+          <span class="legend-tick" id="legend-min">—</span>
+          <div class="legend-bar" id="legend-bar"></div>
+          <span class="legend-tick" id="legend-max">—</span>
+        </div>
+      </div>
+
+      <button id="btn-time-toggle" class="dock-btn" title="Replay monthly history (2017–2026)">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>
+        <span>Replay</span>
+      </button>
+
+      <!-- Inline Expanded Time-Scrubber -->
+      <div id="time-scrubber" class="time-scrubber hidden">
+        <button id="ts-play" class="ts-play-btn" title="Play / Pause">▶</button>
+        <span class="ts-month" id="ts-month-lbl">2026-11</span>
+        <input id="ts-slider" type="range" min="0" max="100" value="100" />
+        <select id="ts-speed" class="mini-select ts-speed">
+          <option value="220">1x</option>
+          <option value="110">2x</option>
+          <option value="55">4x</option>
+        </select>
+        <button id="ts-latest" class="mini-link-btn">Now</button>
+        <button id="ts-close" class="micro-icon-btn" title="Close Replay">&times;</button>
+        <div id="ts-unsupported-hint" class="ts-hint hidden">
+          <span>Static metric:</span>
+          <button id="ts-switch-yoy" class="mini-link-btn">Value YoY</button>
+          <button id="ts-switch-inv19" class="mini-link-btn">Inv vs '19</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Floating Right Glass Drill-Down Drawer -->
+    <aside id="detail-drawer" class="floating-rail right-rail collapsed">
+      <div class="drawer-header">
+        <div class="drawer-title-block">
+          <div class="drawer-title-row">
+            <h2 id="d-zip">75252</h2>
+            <span class="badge" id="d-dist">15.2 mi</span>
+          </div>
+          <div class="drawer-sub" id="d-location">—</div>
+        </div>
+        <div class="drawer-head-actions">
+          <button id="btn-drawer-pin" class="micro-pill-btn hidden" title="Pin to Compare Watchlist">☆</button>
+          <button id="btn-drawer-analyze" class="micro-pill-btn hidden" title="Analyze Listing in Deal Analyzer">Deal</button>
+          <button id="btn-close-drawer" class="micro-icon-btn" title="Close (Esc)">&times;</button>
+        </div>
+      </div>
+
+      <div class="drawer-body">
+        <!-- 2x2 Clean Metric Tiles -->
+        <div class="hero-cards">
+          <div class="hero-card">
+            <div class="hc-label" id="hc-lbl-1">Home Value</div>
+            <div class="hc-val" id="d-zhvi">—</div>
+            <div class="hc-sub" id="d-zhvi-sub">—</div>
+          </div>
+          <div class="hero-card">
+            <div class="hc-label" id="hc-lbl-2">Inventory</div>
+            <div class="hc-val" id="d-inv">—</div>
+            <div class="hc-sub" id="d-inv-sub">—</div>
+          </div>
+          <div class="hero-card">
+            <div class="hc-label" id="hc-lbl-3">DOM · Cuts</div>
+            <div class="hc-val" id="d-dom">—</div>
+            <div class="hc-sub" id="d-cuts-sub">—</div>
+          </div>
+          <div class="hero-card">
+            <div class="hc-label" id="hc-lbl-4">Est. PITI</div>
+            <div class="hc-val" id="d-pti">—</div>
+            <div class="hc-sub" id="d-yield-sub">—</div>
+          </div>
+        </div>
+
+        <!-- Historical Charts Card -->
+        <div class="chart-card">
+          <div class="chart-toolbar">
+            <div class="seg-control seg-5" id="chart-tabs">
+              <button data-tab="values" class="active">Value</button>
+              <button data-tab="supply">Supply</button>
+              <button data-tab="softness">Heat</button>
+              <button data-tab="rents">Rent</button>
+              <button data-tab="macro">Macro</button>
+            </div>
+            <div class="chart-controls" id="chart-controls-row">
+              <div class="tf-pills" id="tf-pills">
+                <button data-years="3">3Y</button>
+                <button data-years="5" class="active">5Y</button>
+                <button data-years="10">10Y</button>
+                <button data-years="0">All</button>
+              </div>
+              <button id="btn-dfw-overlay" class="pill-toggle active" title="Toggle DFW 100-mi Median line">DFW Med</button>
+            </div>
+          </div>
+          <div class="chart-canvas-wrap">
+            <canvas id="zip-chart"></canvas>
+          </div>
+          <div class="chart-footnote" id="chart-footnote">—</div>
+        </div>
+
+        <!-- Clean Comparison Table -->
+        <div class="detail-table-card">
+          <div class="dt-header">
+            <span id="dt-title">Metrics vs. DFW Median</span>
+            <span class="dt-cols" id="dt-cols"><span>ZIP</span><span>DFW</span></span>
+          </div>
+          <div id="detail-metrics-list" class="dt-body"></div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Refresh Progress Toast -->
+    <div id="refresh-toast" class="refresh-toast hidden">
+      <div class="spinner small-spin"></div>
+      <div class="rt-text">
+        <strong id="rt-title">Refreshing live data...</strong>
+        <span id="rt-sub">Connecting...</span>
+      </div>
+    </div>
+
+    <!-- Loading Overlay -->
+    <div id="loading-overlay" class="loading-overlay">
+      <div class="spinner"></div>
+      <div>Loading DFW spatial datasets...</div>
+    </div>
+  </div>
+
+  <!-- MODAL 1: Side-by-Side ZIP Comparison & Watchlist -->
+  <div id="compare-backdrop" class="modal-backdrop hidden">
+    <div class="modal modal-wide">
+      <div class="modal-head">
+        <h3>ZIP Comparison &amp; Watchlist</h3>
+        <button class="micro-icon-btn" data-close-modal="compare-backdrop">&times;</button>
+      </div>
+      <div class="modal-content">
+        <div class="cmp-toolbar">
+          <div class="cmp-add-wrap">
+            <input id="cmp-add-input" type="text" placeholder="Add ZIP or city..." autocomplete="off" />
+            <div id="cmp-add-drop" class="search-dropdown hidden"></div>
+          </div>
+          <div id="cmp-chips" class="cmp-chips"></div>
+          <div class="cmp-right-btns">
+            <button id="cmp-load-sample" class="mini-link-btn">Sample Set</button>
+            <button id="cmp-clear" class="mini-link-btn">Clear</button>
+          </div>
+        </div>
+        <div class="cmp-chart-bar">
+          <div class="seg-control seg-5" id="cmp-chart-tabs" style="max-width:480px;">
+            <button data-cmptab="zhvi_idx" class="active">Indexed</button>
+            <button data-cmptab="zhvi_raw">Value ($)</button>
+            <button data-cmptab="inv_idx">Inv ('19=100)</button>
+            <button data-cmptab="dom">DOM</button>
+            <button data-cmptab="cuts">Cuts %</button>
+          </div>
+          <div class="tf-pills" id="cmp-tf-pills">
+            <button data-years="3">3Y</button>
+            <button data-years="5" class="active">5Y</button>
+            <button data-years="10">10Y</button>
+            <button data-years="0">All</button>
+          </div>
+        </div>
+        <div class="cmp-canvas-wrap"><canvas id="cmp-chart"></canvas></div>
+        <div class="table-scroll" style="margin-top:12px;"><table class="data-table" id="cmp-table"></table></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: Fair-Offer / Listing Deal Analyzer -->
+  <div id="analyzer-backdrop" class="modal-backdrop hidden">
+    <div class="modal modal-wide">
+      <div class="modal-head">
+        <h3>Deal &amp; Fair-Offer Analyzer</h3>
+        <button class="micro-icon-btn" data-close-modal="analyzer-backdrop">&times;</button>
+      </div>
+      <div class="modal-content">
+        <div class="da-grid">
+          <div class="da-inputs">
+            <div class="da-field">
+              <label for="da-zip">ZIP Code</label>
+              <input id="da-zip" type="text" maxlength="5" placeholder="75252" />
+              <div class="da-zip-sub" id="da-zip-meta">—</div>
+            </div>
+            <div class="da-row-2">
+              <div class="da-field"><label for="da-price">Ask Price ($)</label><input id="da-price" type="number" step="5000" value="600000" /></div>
+              <div class="da-field"><label for="da-sqft">Sq Ft</label><input id="da-sqft" type="number" step="50" value="2500" /></div>
+            </div>
+            <div class="da-row-2">
+              <div class="da-field"><label for="da-hoa">HOA / mo ($)</label><input id="da-hoa" type="number" step="25" value="0" /></div>
+              <div class="da-field"><label for="da-rent">Est. Rent / mo ($)</label><input id="da-rent" type="number" step="50" value="2800" /></div>
+            </div>
+            <div class="da-row-3">
+              <div class="da-field"><label for="da-rate">Rate %</label><input id="da-rate" type="number" step="0.125" value="7.21" /></div>
+              <div class="da-field"><label for="da-down">Down %</label><input id="da-down" type="number" step="5" value="20" /></div>
+              <div class="da-field"><label for="da-ins">Ins %</label><input id="da-ins" type="number" step="0.1" value="1.0" /></div>
+            </div>
+            <div class="da-field">
+              <label>TX Property Tax Mode</label>
+              <div class="seg-control seg-2" id="da-hs-pills">
+                <button data-dahs="1" class="active">Primary ($140k HS)</button>
+                <button data-dahs="0">Investor (No HS)</button>
+              </div>
+            </div>
+          </div>
+          <div class="da-outputs" id="da-outputs"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: DFW Corridors & Lake Markets Rollup -->
+  <div id="corridors-backdrop" class="modal-backdrop hidden">
+    <div class="modal modal-wide">
+      <div class="modal-head">
+        <h3>DFW Corridors &amp; Lake Markets</h3>
+        <button class="micro-icon-btn" data-close-modal="corridors-backdrop">&times;</button>
+      </div>
+      <div class="modal-content">
+        <div class="table-scroll"><table class="data-table" id="corridors-table"></table></div>
+        <div class="modal-meta">Click any corridor row to filter and zoom the map. Payment &amp; Buy-Rent columns reflect your active Stress-Test sliders.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 4: Sources & Transparent Formulas -->
+  <div id="modal-backdrop" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>Public Sources &amp; Formulas</h3>
+        <button class="micro-icon-btn" data-close-modal="modal-backdrop">&times;</button>
+      </div>
+      <div class="modal-content">
+        <div class="modal-grid">
+          <div class="modal-box">
+            <h4>Free Public Feeds</h4>
+            <ul>
+              <li><strong>Zillow Research:</strong> ZHVI (2000+), ZORI Rent, Closed Sales, Sale-to-List, Price Cuts, ZHVF 12M.</li>
+              <li><strong>Realtor.com:</strong> Active Listings, List Price, $/SqFt, DOM, Price Cuts, Pending Ratio (2016+).</li>
+              <li><strong>Census Bureau:</strong> 2024 ACS 5-Yr (Income, Pop, Rent, Vacancy, Tax/Value <code>B25090/B25082</code>, Unemp <code>B23025</code>), TIGERweb ZCTA/ISD/County polygons, County Building Permits YTD.</li>
+              <li><strong>BLS LAUS &amp; Freddie Mac:</strong> Monthly county unemployment (2024+) &amp; weekly 30Y fixed rate.</li>
+            </ul>
+          </div>
+          <div class="modal-box">
+            <h4>Transparent Math</h4>
+            <ul>
+              <li><strong>Peak-to-Curr:</strong> <code>(ZHVI − Post-2020 Max) / Max</code>.</li>
+              <li><strong>Inv vs '19:</strong> Active listings vs. same calendar month in 2019.</li>
+              <li><strong>Live PITI:</strong> 30Y P&amp;I + TX/OK county tax (optional <strong>$140k TX school homestead</strong>; OK uses Census rate) + annual insurance (default <code>1.0%</code>).</li>
+              <li><strong>Buy–Rent:</strong> <code>Live PITI − Monthly Rent</code> (ZORI, Census fallback).</li>
+              <li><strong>Auto-Update:</strong> Runs silently every Friday 6:00 AM via Windows Task Scheduler.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="modal-meta" id="modal-freshness"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="app.js"></script>
+  <script src="tools.js"></script>
+</body>
+</html>
