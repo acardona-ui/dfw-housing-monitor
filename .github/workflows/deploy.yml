@@ -1,0 +1,63 @@
+name: Weekly Refresh & Deploy DFW Monitor
+
+on:
+  schedule:
+    - cron: '0 12 * * 5'
+  workflow_dispatch:
+  push:
+    branches: ['main']
+    paths:
+      - 'web/index.html'
+      - 'web/styles.css'
+      - 'web/app.js'
+      - 'web/tools.js'
+      - 'web/icon.svg'
+      - 'refresh_data.py'
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: 'pages'
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Cache Census GeoJSON boundaries
+        uses: actions/cache@v4
+        with:
+          path: |
+            web/data/dfw_zctas.geojson
+            web/data/dfw_isds.geojson
+            web/data/dfw_counties.geojson
+          key: dfw-census-boundaries-v1
+
+      - name: Refresh live DFW public housing data
+        run: python refresh_data.py
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload web folder to GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: './web'
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
